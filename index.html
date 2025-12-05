@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="eng">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BAG-Q</title>
+
+    <style>
+        #map {
+            height: 100vh;
+            width: 100%;
+        }
+
+        /* Search box styling */
+        #searchContainer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 1200;
+            width: 280px;
+        }
+
+        /* Sidebar styling */
+        #accountSidebar {
+            position: fixed;
+            top: 0;
+            right: -300px; /* Hidden by default */
+            width: 300px;
+            height: 100vh;
+            background-color: #f8f9fa;
+            border-left: 1px solid #dee2e6;
+            padding: 20px;
+            transition: right 0.3s ease;
+            z-index: 1100;
+        }
+
+        #accountSidebar.show {
+            right: 0;
+        }
+
+        .sidebar-header {
+            border-bottom: 1px solid #dee2e6;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+
+        .sidebar-content {
+            margin-bottom: 20px;
+        }
+
+        .sidebar-footer {
+            position: absolute;
+            bottom: 20px;
+            width: calc(100% - 40px);
+        }
+    </style>
+
+    <!-- Leaflet CSS -->
+    <link 
+        rel="stylesheet" 
+        href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"
+    />
+
+    <!-- Bootstrap CSS -->
+    <link 
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet" 
+    />
+</head>
+
+<body>
+
+    <!-- SEARCH BAR -->
+    <div id="searchContainer">
+        <input 
+            type="text" 
+            class="form-control" 
+            id="terminalSearch" 
+            placeholder="Search jeepney terminal..."
+        >
+        <ul class="list-group mt-1" id="suggestions"></ul>
+    </div>
+
+    <!-- MAP -->
+    <div id="map"></div>
+
+    <!-- LOGIN BUTTON -->
+    <button class="btn btn-primary position-absolute"
+        style="top: 20px; right: 20px; z-index: 1000;"
+        id="loginBtn"
+        data-bs-toggle="modal" data-bs-target="#loginModal">
+        🔐 Login
+    </button>
+
+    <!-- REGISTER BUTTON -->
+    <button class="btn btn-success position-absolute"
+        style="top: 70px; right: 20px; z-index: 1000;"
+        id="registerBtn"
+        data-bs-toggle="modal" data-bs-target="#registerModal">
+        📝 Register
+    </button>
+
+    <!-- ACCOUNT SIDEBAR -->
+    <div id="accountSidebar">
+        <div class="sidebar-header">
+            <h5>Account</h5>
+        </div>
+        <div class="sidebar-content">
+            <p><strong>Welcome,</strong> <span id="sidebarName"></span></p>
+            <p><strong>Role:</strong> <span id="sidebarRole"></span></p>
+            <p><strong>Username:</strong> <span id="sidebarUsername"></span></p>
+        </div>
+        <div class="sidebar-footer">
+            <button class="btn btn-danger w-100" id="logoutBtn">Logout</button>
+        </div>
+    </div>
+
+    <!-- LOGIN MODAL -->
+    <div class="modal fade" id="loginModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                
+                <div class="modal-header">
+                    <h5 class="modal-title">Login</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body">
+                    <form id="loginForm">
+                        <div class="mb-3">
+                            <label class="form-label">Username</label>
+                            <input type="text" class="form-control" id="loginUsername" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Password</label>
+                            <input type="password" class="form-control" id="loginPassword" required>
+                        </div>
+
+                        <div id="loginError" class="text-danger mb-3" style="display: none;"></div>
+
+                        <button type="submit" class="btn btn-primary w-100">Login</button>
+                    </form>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- REGISTER MODAL -->
+    <div class="modal fade" id="registerModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+
+                <div class="modal-header">
+                    <h5 class="modal-title">Register</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body">
+                    <form id="registerForm">
+                        <div class="mb-3">
+                            <label class="form-label">Full Name</label>
+                            <input type="text" class="form-control" id="registerFullName" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Role</label>
+                            <select class="form-select" id="registerRole" required>
+                                <option value="">Select Role</option>
+                                <option value="commuter">Commuter</option>
+                                <option value="driver">Jeepney Driver</option>
+                                <option value="dispatcher">Dispatcher</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Username</label>
+                            <input type="text" class="form-control" id="registerUsername" required>
+                            <small class="form-text text-muted" id="usernameHint">For drivers and dispatchers, username must start with the designated prefix.</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Email</label>
+                            <input type="email" class="form-control" id="registerEmail" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Password</label>
+                            <input type="password" class="form-control" id="registerPassword" required>
+                        </div>
+
+                        <!-- Driver-specific fields (hidden by default) -->
+                        <div id="driverFields" style="display: none;">
+                            <div class="mb-3">
+                                <label class="form-label">Driver's License Photo</label>
+                                <input type="file" class="form-control" accept="image/*" id="driversLicense">
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">Authority to Drive Photo</label>
+                                <input type="file" class="form-control" accept="image/*" id="authorityToDrive">
+                            </div>
+                        </div>
+
+                        <div id="registerError" class="text-danger mb-3" style="display: none;"></div>
+
+                        <button type="submit" class="btn btn-success w-100">Register</button>
+                    </form>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+
+    <!-- Bootstrap JS -->
+    <script 
+        src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js">
+    </script>
+
+    <!-- MAIN SCRIPT -->
+    <script>
+        // --- 1. SAMPLE TERMINALS STORED IN SYSTEM ---
+        const terminals = [
+            { name: "Irisan Terminal", lat: 16.4321, lng: 120.5751 },
+            { name: "Trancoville Terminal", lat: 16.4258, lng: 120.6001 },
+            { name: "Aurora Hill Terminal", lat: 16.4190, lng: 120.6130 },
+            { name: "Loakan Terminal", lat: 16.3920, lng: 120.6190 },
+            { name: "Dangwa Terminal", lat: 16.4183, lng: 120.5962 }
+        ];
+
+        // --- 2. INITIALIZE MAP ---
+        const map = L.map("map").setView([0, 0], 15);
+
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: "© OpenStreetMap contributors"
+        }).addTo(map);
+
+        const marker = L.marker([0, 0]).addTo(map);
+
+        // Auto-locate user
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition((pos) => {
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+
+                marker.setLatLng([lat, lng]);
+                map.setView([lat, lng], 15);
+            });
+        }
+
+        // --- 3. SEARCH SYSTEM WITH HISTORY ---
+        const searchInput = document.getElementById("terminalSearch");
+        const suggestionsList = document.getElementById("suggestions");
+
+        // Load old searches from localStorage
+        let searchHistory = JSON.parse(localStorage.getItem("searchHistory") || "[]");
+
+        function updateSuggestions() {
+            const query = searchInput.value.toLowerCase();
+            suggestionsList.innerHTML = "";
+
+            if (query.length === 0) return;
+
+            const results = terminals.filter(t => 
+                t.name.toLowerCase().includes(query)
+            );
+
+            results.forEach(t => {
+                let li = document.createElement("li");
+                li.classList.add("list-group-item");
+                li.style.cursor = "pointer";
+                li.textContent = t.name;
+
+                li.addEventListener("click", () => {
+                    map.setView([t.lat, t.lng], 17);
+                    L.marker([t.lat, t.lng]).addTo(map);
+                    searchInput.value = t.name;
+                    suggestionsList.innerHTML = "";
+
+                    // Save to history
+                    saveSearch(t.name);
+                });
+
+                suggestionsList.appendChild(li);
+            });
+        }
+
+        function saveSearch(name) {
+            searchHistory.push({
+                name,
+                date: new Date().toLocaleString()
+            });
+
+            localStorage.setItem("searchHistory", JSON.stringify(searchHistory));
+        }
+
+        searchInput.addEventListener("input", updateSuggestions);
+
+        // --- 4. USER MANAGEMENT ---
+        let currentUser = null;
+
+        // Load current user from localStorage
+        const storedUser = localStorage.getItem("currentUser");
+        if (storedUser) {
+            currentUser = JSON.parse(storedUser);
+            showAccountSidebar();
+        }
+
+        function showAccountSidebar() {
+            document.getElementById("sidebarName").textContent = currentUser.fullName;
+            document.getElementById("sidebarRole").textContent = currentUser.role;
+            document.getElementById("sidebarUsername").textContent = currentUser.username;
+            document.getElementById("accountSidebar").classList.add("show");
+            document.getElementById("loginBtn").style.display = "none";
+            document.getElementById("registerBtn").style.display = "none";
+        }
+
+        function hideAccountSidebar() {
+            document.getElementById("accountSidebar").classList.remove("show");
+            document.getElementById("loginBtn").style.display = "block";
+            document.getElementById("registerBtn").style.display = "block";
+            currentUser = null;
+            localStorage.removeItem("currentUser");
+        }
+
+        // Logout
+        document.getElementById("logoutBtn").addEventListener("click", hideAccountSidebar);
+
+        // Register form submission
+        document.getElementById("registerForm").addEventListener("submit", (e) => {
+            e.preventDefault();
+            const fullName = document.getElementById("registerFullName").value;
+            const role = document.getElementById("registerRole").value;
+            const username = document.getElementById("registerUsername").value;
+            const email = document.getElementById("registerEmail").value;
+            const password = document.getElementById("registerPassword").value;
+
+            // Get registered users
+            let users = JSON.parse(localStorage.getItem("users") || "[]");
+
+            // Check if username or email already exists
+            const existingUser = users.find(u => u.username === username || u.email === email);
+            if (existingUser) {
+                document.getElementById("registerError").textContent = "Username or email already registered.";
+                document.getElementById("registerError").style.display = "block";
+                return;
+            }
+
+            // Add new user
+            const newUser = { fullName, role, username, email, password };
+            users.push(newUser);
+            localStorage.setItem("users", JSON.stringify(users));
+
+            // Close modal and reset
+            bootstrap.Modal.getInstance(document.getElementById("registerModal")).hide();
+            document.getElementById("registerForm").reset();
+            document.getElementById("registerError").style.display = "none";
+            alert("Registration successful!");
+        });
+
+        // Login form submission
+        document.getElementById("loginForm").addEventListener("submit", (e) => {
+            e.preventDefault();
+            const username = document.getElementById("loginUsername").value;
+            const password = document.getElementById("loginPassword").value;
+
+            // Get registered users
+            const users = JSON.parse(localStorage.getItem("users") || "[]");
+
+            // Find user
+            const user = users.find(u => u.username === username && u.password === password);
+            if (!user) {
+                document.getElementById("loginError").textContent = "Invalid username or password.";
+                document.getElementById("loginError").style.display = "block";
+                return;
+            }
+
+            // Login successful
+            currentUser = user;
+            localStorage.setItem("currentUser", JSON.stringify(currentUser));
+            showAccountSidebar();
+
+            // Close modal and reset
+            bootstrap.Modal.getInstance(document.getElementById("loginModal")).hide();
+            document.getElementById("loginForm").reset();
+            document.getElementById("loginError").style.display = "none";
+        });
+
+        // --- 5. REGISTER FORM ROLE HANDLING ---
+        const registerRoleSelect = document.getElementById("registerRole");
+        const registerUsernameInput = document.getElementById("registerUsername");
+        const usernameHint = document.getElementById("usernameHint");
+        const driverFields = document.getElementById("driverFields");
+
+        registerRoleSelect.addEventListener("change", () => {
+            const role = registerRoleSelect.value;
+            const emailInput = document.getElementById("registerEmail");
+            const email = emailInput.value;
+            const emailPrefix = email ? email.split('@')[0] : '';
+
+            if (role === "driver") {
+                driverFields.style.display = "block";
+                registerUsernameInput.value = "driver_" + emailPrefix;
+                usernameHint.textContent = "Username must start with 'driver_'.";
+            } else if (role === "dispatcher") {
+                driverFields.style.display = "none";
+                registerUsernameInput.value = "dispatcher_" + emailPrefix;
+                usernameHint.textContent = "Username must start with 'dispatcher_'.";
+            } else if (role === "commuter") {
+                driverFields.style.display = "none";
+                registerUsernameInput.value = "";
+                usernameHint.textContent = "Enter your desired username.";
+            }
+        });
+
+        // Enforce prefix for drivers and dispatchers
+        registerUsernameInput.addEventListener("input", () => {
+            const role = registerRoleSelect.value;
+            const currentValue = registerUsernameInput.value;
+
+            if (role === "driver" && !currentValue.startsWith("driver_")) {
+                registerUsernameInput.value = "driver_" + currentValue.replace(/^driver_/, '');
+            } else if (role === "dispatcher" && !currentValue.startsWith("dispatcher_")) {
+                registerUsernameInput.value = "dispatcher_" + currentValue.replace(/^dispatcher_/, '');
+            }
+        });
+
+        // Also update username when email changes for drivers/dispatchers
+        document.getElementById("registerEmail").addEventListener("input", () => {
+            const role = registerRoleSelect.value;
+            const email = document.getElementById("registerEmail").value;
+            const emailPrefix = email.split('@')[0];
+
+            if (role === "driver") {
+                const suffix = registerUsernameInput.value.replace(/^driver_/, '');
+                registerUsernameInput.value = "driver_" + emailPrefix + (suffix ? '_' + suffix : '');
+            } else if (role === "dispatcher") {
+                const suffix = registerUsernameInput.value.replace(/^dispatcher_/, '');
+                registerUsernameInput.value = "dispatcher_" + emailPrefix + (suffix ? '_' + suffix : '');
+            }
+        });
+    </script>
+</body>
+</html>
